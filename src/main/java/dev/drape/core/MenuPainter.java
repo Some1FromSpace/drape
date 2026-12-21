@@ -37,7 +37,7 @@ public final class MenuPainter {
 
     public record State(List<String> capes, String selected, int scroll, String keyName,
                         boolean capturingKey, boolean hasSound, boolean playing,
-                        boolean confirmDelete, String status, boolean error, String hover) {}
+                        boolean confirmDelete, String status, boolean error, String hover, boolean gallery) {}
 
     public record Result(BufferedImage image, List<Hit> hits) {}
 
@@ -97,6 +97,46 @@ public final class MenuPainter {
         hits.add(new Hit("close", 11, 10, 14, 14));
         text(g, bold, 12, TEXT, "Drape", WIDTH / 2, 20, true);
 
+        // Tabs
+        glass(g, round(316, 7, 114, 20, 10), new Color(0, 0, 0, 55));
+        tab(g, hits, s, "tab:library", "Library", 318, !s.gallery());
+        tab(g, hits, s, "tab:gallery", "Gallery", 373, s.gallery());
+
+        if (s.gallery()) {
+            gallery(g, hits, s);
+        } else {
+            library(g, hits, s);
+        }
+
+        // Key setting
+        text(g, regular, 10, TEXT, "Open menu key", 174, 253, false);
+        button(g, hits, s, "key", s.capturingKey() ? "Press a key…" : s.keyName(), 322, 240, 104, s.capturingKey());
+        Color statusColor = s.error() ? new Color(255, 130, 120) : DIM;
+        text(g, regular, 8, statusColor, fit(g, regular, 8, s.status(), 256), 174, 269, false);
+
+        g.dispose();
+        return new Result(image, hits);
+    }
+
+    private void tab(Graphics2D g, List<Hit> hits, State s, String id, String label, int x, boolean on) {
+        if (on || id.equals(s.hover())) {
+            g.setColor(on ? ACCENT : new Color(255, 255, 255, 35));
+            g.fill(round(x, 9, 55, 16, 8));
+        }
+        text(g, bold, 9, on ? TEXT : DIM, label, x + 27, 20, true);
+        hits.add(new Hit(id, x, 9, 55, 16));
+    }
+
+    private void gallery(Graphics2D g, List<Hit> hits, State s) {
+        glass(g, round(10, 32, 420, 200, 12), new Color(255, 255, 255, 18));
+        text(g, bold, 15, TEXT, "Find a cape", WIDTH / 2, 84, true);
+        text(g, regular, 10, DIM, "Browse in your web browser and save a cape image.", WIDTH / 2, 108, true);
+        text(g, regular, 10, DIM, "Then drag the file onto this window to wear it.", WIDTH / 2, 124, true);
+        button(g, hits, s, "browse", "Browse capes online", 145, 150, 150, true);
+        text(g, regular, 8, DIM, "Opens mcprofiles.me", WIDTH / 2, 188, true);
+    }
+
+    private void library(Graphics2D g, List<Hit> hits, State s) {
         // Sidebar
         glass(g, round(10, 32, 150, 238, 12), new Color(255, 255, 255, 22));
         text(g, bold, 9, DIM, "LIBRARY", 20, 47, false);
@@ -141,14 +181,6 @@ public final class MenuPainter {
             button(g, hits, s, "delete", s.confirmDelete() ? "Sure?" : "Delete", 366, 140, 52, false);
         }
 
-        // Key setting
-        text(g, regular, 10, TEXT, "Open menu key", 174, 253, false);
-        button(g, hits, s, "key", s.capturingKey() ? "Press a key…" : s.keyName(), 322, 240, 104, s.capturingKey());
-        Color statusColor = s.error() ? new Color(255, 130, 120) : DIM;
-        text(g, regular, 8, statusColor, fit(g, regular, 8, s.status(), 256), 174, 269, false);
-
-        g.dispose();
-        return new Result(image, hits);
     }
 
     private void button(Graphics2D g, List<Hit> hits, State s, String id, String label,

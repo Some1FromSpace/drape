@@ -20,7 +20,7 @@ The Actions tab builds it, and the jar is attached to the run as `drape-jar`.
 2. Put `drape-1.0.0.jar` and Fabric API (1.21.11 version) in your `mods` folder.
 
 ## Use
-- Press **K** in a world to open the menu.
+- Press **K** in a world to open the menu. The Gallery tab links to a cape site.
 - Drag a PNG or GIF onto the menu to add and equip it.
 - Drag an MP3 onto the menu to give the selected cape a sound.
 - Click **Delete** twice to remove a cape.

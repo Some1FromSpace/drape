@@ -35,6 +35,9 @@ public final class CapeScreen extends Screen {
     private int scroll;
     private boolean capturingKey, confirmDelete, error;
     private String hover = "";
+    private static final long OPEN_MS = 220, CLOSE_MS = 150;
+    private long openedAt = -1, closingAt = -1;
+    private boolean gallery;
     private String status = "Only you can see this cape. Press F5 to look at it.";
 
     public CapeScreen() {
@@ -56,7 +59,7 @@ public final class CapeScreen extends Screen {
         MenuPainter.State state = new MenuPainter.State(capes, selected, scroll,
                 DrapeClient.openKey.getTranslatedKeyMessage().getString(), capturingKey,
                 !selected.isEmpty() && Files.exists(library.soundFor(selected)), Sound.isPlaying(),
-                confirmDelete, status, error, hover);
+                confirmDelete, status, error, hover, gallery);
         if (state.equals(drawn)) return;
         drawn = state;
 
@@ -78,13 +81,27 @@ public final class CapeScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         // The game has already blurred the world behind this screen.
-        hover = hitAt(mouseX, mouseY);
+        long now = System.currentTimeMillis();
+        if (openedAt < 0) openedAt = now;
+        hover = closingAt < 0 ? hitAt(mouseX, mouseY) : "";
         repaint();
+
+        // 0 = hidden, 1 = fully open. Eases out on the way in, eases in on the way out.
+        float shown = closingAt < 0
+                ? 1 - cube(1 - Math.min(1f, (now - openedAt) / (float) OPEN_MS))
+                : 1 - cube(Math.min(1f, (now - closingAt) / (float) CLOSE_MS));
+        int tint = (Math.round(shown * 255) << 24) | 0xFFFFFF;
+        float scale = 0.9f + 0.1f * shown;
+        float centerX = left + panelW / 2f, centerY = top + panelH / 2f;
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(centerX, centerY + (1 - shown) * 10);
+        graphics.pose().scale(scale, scale);
+        graphics.pose().translate(-centerX, -centerY);
         graphics.blit(RenderPipelines.GUI_TEXTURED, MENU, left, top, 0, 0,
-                panelW, panelH, textureW, textureH, textureW, textureH);
+                panelW, panelH, textureW, textureH, textureW, textureH, tint);
 
         CapeImage cape = CapeTexture.cape();
-        if (cape != null) {
+        if (cape != null && !gallery) {
             double unit = (double) panelW / MenuPainter.WIDTH;
             int s = cape.scale();
             graphics.blit(RenderPipelines.GUI_TEXTURED, CapeTexture.ID,
@@ -93,8 +110,24 @@ public final class CapeScreen extends Screen {
                     s, s,
                     (int) Math.round(MenuPainter.PREVIEW_W * unit),
                     (int) Math.round(MenuPainter.PREVIEW_H * unit),
-                    10 * s, 16 * s, cape.width(), cape.height());
+                    10 * s, 16 * s, cape.width(), cape.height(), tint);
         }
+        graphics.pose().popMatrix();
+    }
+
+    private static float cube(float v) {
+        return v * v * v;
+    }
+
+    /** Plays the closing animation first; tick() then really closes. */
+    @Override
+    public void onClose() {
+        if (closingAt < 0) closingAt = System.currentTimeMillis();
+    }
+
+    @Override
+    public void tick() {
+        if (closingAt >= 0 && System.currentTimeMillis() - closingAt >= CLOSE_MS) super.onClose();
     }
 
     private String hitAt(double mouseX, double mouseY) {
@@ -108,13 +141,18 @@ public final class CapeScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false;
+        if (closingAt >= 0 || event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false;
         String id = hitAt(event.x(), event.y());
         if (!id.equals("delete")) confirmDelete = false;
         if (!id.equals("key")) capturingKey = false;
         try {
             if (id.startsWith("cape:")) {
                 equip(id.substring(5));
+            } else if (id.startsWith("tab:")) {
+                gallery = id.equals("tab:gallery");
+            } else if (id.equals("browse")) {
+                Util.getPlatform().openUri("https://mcprofiles.me");
+                say("Opened in your browser.");
             } else if (id.equals("close")) {
                 onClose();
             } else if (id.equals("folder")) {
@@ -164,6 +202,7 @@ public final class CapeScreen extends Screen {
 
     @Override
     public void onFilesDrop(List<Path> files) {
+        gallery = false; // show what was just added
         // Images first, so an MP3 dropped with them attaches to the new cape.
         List<Path> ordered = files.stream()
                 .sorted((a, b) -> Boolean.compare(isSound(a), isSound(b)))
@@ -202,6 +241,7 @@ public final class CapeScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (closingAt >= 0) return true;
         if (capturingKey) {
             InputConstants.Key key = InputConstants.getKey(event);
             capturingKey = false;
@@ -224,6 +264,7 @@ public final class CapeScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (gallery || closingAt >= 0) return false;
         int max = Math.max(0, capes.size() + 1 - MenuPainter.ROWS);
         scroll = Math.max(0, Math.min(max, scroll - (int) Math.signum(scrollY)));
         return true;
